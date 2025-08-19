@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Карта с автосоединением точек</title>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+    <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+    <link rel="stylesheet" href="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.css" />
+    <script src="https://unpkg.com/leaflet-draw@1.0.4/dist/leaflet.draw.js"></script>
+
+    <style>
+        #map { height: 100vh; }
+    </style>
+</head>
+<body>
+
+<div id="map"></div>
+
+<script>
+    
+    const map = L.map('map').setView([51.134135, 71.408897], 13);
+
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+        attribution: '© OpenStreetMap',
+    }).addTo(map);
+
+    const drawnItems = new L.FeatureGroup();
+    map.addLayer(drawnItems);
+
+    const drawControl = new L.Control.Draw({
+        edit: { featureGroup: drawnItems },
+        draw: {
+            polyline: false,
+            polygon: false,
+            circle: false,
+            rectangle: true,
+            marker: false
+        }
+    });
+    map.addControl(drawControl);
+
+    // Функция определения цвета по accuracy
+    function getColorByAccuracy(accuracy) {
+        return accuracy <= 3 ? 'red' : (accuracy <= 7 ? 'yellow' : 'green');
+    }
+
+    map.on(L.Draw.Event.CREATED, function (e) {
+        const layer = e.layer;
+        drawnItems.clearLayers();
+        drawnItems.addLayer(layer);
+
+        if (layer instanceof L.Rectangle) {
+            const bounds = layer.getBounds();
+
+            const minLat = bounds.getSouthWest().lat;
+            const minLon = bounds.getSouthWest().lng;
+            const maxLat = bounds.getNorthEast().lat;
+            const maxLon = bounds.getNorthEast().lng;
+
+            console.log("Квадрат:", minLat, minLon, maxLat, maxLon);
+
+            fetch(`http://localhost:5078/api/Coords/GetInBoundingBox?minLat=${minLat}&minLon=${minLon}&maxLat=${maxLat}&maxLon=${maxLon}`)
+                .then(res => res.json())
+                .then(data => {
+                    console.log("Найдено точек:", data);
+
+                    // Отображаем точки
+                    data.points.forEach(c => {
+                        L.circleMarker([c.lat, c.lon], {
+                            radius: 6,
+                            color: getColorByAccuracy(c.accuracy)
+                        }).addTo(map);
+                    });
+
+                    // Автосоединяем точки
+                    for (let i = 0; i < data.points.length - 1; i++) {
+                        let p1 = data.points[i];
+                        let p2 = data.points[i + 1];
+
+                        let color1 = getColorByAccuracy(p1.accuracy);
+
+                        L.polyline([[p1.lat, p1.lon], [p2.lat, p2.lon]], {
+                            color: color1,
+                            weight: 3
+                        }).addTo(map);
+                    }
+                })
+                .catch(err => console.error("Ошибка:", err));
+        }
+    });
+</script>
+
+</body>
+</html>

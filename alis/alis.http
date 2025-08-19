@@ -1,0 +1,6 @@
+@alis_HostAddress = http://localhost:5078
+
+GET {{alis_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
